@@ -8,3 +8,5 @@ DerivedDataCache/
 *.opensdf
 *.sdf
 *.suo
+*.obj
+*.exe
