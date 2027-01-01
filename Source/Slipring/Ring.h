@@ -30,6 +30,17 @@ public:
  void RenderCourse();
  void FanAudio();
  void UpdatePearl();
+ void LoadTransit();
+ void UpdateTransit();
+ bool Inspect=false;
+ UPROPERTY(Transient)
+ TObjectPtr<USceneComponent> TransitRoot;
+ UPROPERTY(Transient)
+ TArray<TObjectPtr<class UProceduralMeshComponent>> TransitPanels;
+ UPROPERTY(Transient)
+ TObjectPtr<class UProceduralMeshComponent> TransitRotor;
+ UPROPERTY(Transient)
+ TObjectPtr<class UProceduralMeshComponent> TransitSky;
  UPROPERTY(Transient)
  TArray<TObjectPtr<class UProceduralMeshComponent>> PearlParts;
  UPROPERTY(Transient)

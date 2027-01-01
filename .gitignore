@@ -10,3 +10,7 @@ DerivedDataCache/
 *.suo
 *.obj
 *.exe
+
+__pycache__/
+*.blend1
+Content/M_Transit07.uasset

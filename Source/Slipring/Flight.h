@@ -57,6 +57,8 @@ struct Run{
   kills=checkpointKills=savedKills;
   nextWave=distance+220;
   nextGate=distance+200;
+  // The opening turbine is already visible while the player is on the start screen.
+  if(stage==0)gates.push_back({83,tau/2-.11,1.22,Device::Fan,4,3,.136});
  }
  void retry(){beginLevel(sector(distance),checkpointKills,checkpointTime);}
  void encounters(double travel,double dt){
@@ -86,7 +88,7 @@ struct Run{
     if(kind==Device::Fan){
      g.blades=index<2?3:4;
      g.spin=sign*(1.22+.14*index);
-     g.width=index<2?.23:.26;
+     g.width=index==0?.136:index<2?.23:.26;
     }
     if(kind==Device::Sweep){g.spin=sign*2.9;g.width=.145;g.blades=2;}
     if(kind==Device::Hatch)g.spin=sign*districts[index].spin;

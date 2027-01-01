@@ -1,5 +1,6 @@
 #include "Ring.h"
 #include "PearlMesh.h"
+#include "TransitKit.h"
 #include "Components/PointLightComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "Components/AudioComponent.h"
@@ -60,7 +61,8 @@ ARingPilot::ARingPilot(){
 void ARingPilot::BeginPlay(){
  Super::BeginPlay();
  Run.beginLevel();
- if(auto* SurfaceMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/M_PearlTransit.M_PearlTransit"))){
+ LoadTransit();
+ if(auto* SurfaceMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/M_Transit07.M_Transit07"))){
   for(int32 K=0;K<14;K++){
    auto* Piece=NewObject<UProceduralMeshComponent>(this);
    Piece->SetupAttachment(RootComponent);
@@ -77,7 +79,9 @@ void ARingPilot::BeginPlay(){
    Light->SetMobility(EComponentMobility::Movable);
    Light->SetCastShadows(false);
    Light->SetAttenuationRadius(7800.f);
-   Light->SetIntensity(14500.f);
+   // Explicit inverse-square lighting, no viewport-dependent auto exposure.
+   Light->SetIntensityUnits(ELightUnits::Candelas);
+   Light->SetIntensity(1100.f);
    Light->SetSourceRadius(270.f);
    Light->RegisterComponent();
    PearlLights.Add(Light);
@@ -98,6 +102,16 @@ void ARingPilot::CalcCamera(float,FMinimalViewInfo& View){
  // in the direction of its position around the tunnel.
  double S=sin(Run.angle),C=cos(Run.angle);
  SR::Point Ship=Run.player()*Course.visual(Run.distance).scale;
+ if(Inspect){
+  View.Location=FVector(-100.*Run.distance,0,-1970);
+  View.Rotation=FRotator(3.434,0,0);
+  View.FOV=96;
+  View.bConstrainAspectRatio=false;
+  return;
+ }
+ // Match the camera to the 60 m bore, then ease into the established chase view.
+ double Mix=FMath::Clamp((150.-Run.distance)/50.,0.,1.);
+ Mix=Mix*Mix*(3.-2.*Mix);
  // Wider view: 108 at cruise, opening further with boost.
  View.FOV=float(FMath::Clamp(108.+.35*(Run.speed-36),100.,122.));
  // Keep the ship in the same part of the screen as the field of view changes.
@@ -108,8 +122,12 @@ void ARingPilot::CalcCamera(float,FMinimalViewInfo& View){
  Tight*=1.+.33*FMath::Max(0.,Course.visual(Run.distance).scale-1.);
  Up*=Tight;
  Rear.x=-CamBack*Tight/100.;
+ Rear.x=FMath::Lerp(Rear.x,-20.,Mix);
+ View.FOV-=float(12.*Mix);
+ Up=FMath::Lerp(Up,670.,Mix);
  View.Location=CoursePosition(Rear)+FVector(0,-Up*S,Up*C);
  FVector Focus=Pos(Ship)+FVector(0,-Up*S,Up*C);
+ Focus+=FVector(0,-120*S,120*C)*Mix;
  FRotator Heading=(Focus-View.Location).Rotation();
  View.Rotation=FRotator(Heading.Pitch,Heading.Yaw,-RollAngle*360/SR::tau);
  View.bConstrainAspectRatio=false;
@@ -133,6 +151,12 @@ void ARingPilot::Tick(float Seconds){
  }
  auto Press=[PC](FKey K){return PC->WasInputKeyJustPressed(K);};
  auto Down=[PC](FKey K){return PC->IsInputKeyDown(K);};
+ if(Press(EKeys::F2)&&TransitRoot&&Run.distance<.01){
+  Inspect=!Inspect;
+  PC->bShowMouseCursor=!Inspect;
+ }
+ if(Press(EKeys::SpaceBar)&&Inspect){Inspect=false;Started=false;PC->bShowMouseCursor=true;}
+ if(Press(EKeys::T)&&Inspect){Inspect=false;PC->bShowMouseCursor=true;}
  if(Press(EKeys::C))Follow=!Follow;
  if(Press(EKeys::Up))Sensitivity=FMath::Min(3.,Sensitivity+.1);
  if(Press(EKeys::Down))Sensitivity=FMath::Max(.1,Sensitivity-.1);
@@ -140,7 +164,7 @@ void ARingPilot::Tick(float Seconds){
  if(Press(EKeys::Enter)&&Run.hp<=0){Run.retry();RollAngle=0;Started=true;}
  if(Press(EKeys::SpaceBar)&&!Run.complete)Started=!Started;
  double Dt=FMath::Min(.1,double(Seconds));
-  if(Started){
+  if(Started&&!Inspect){
   float MX=0,MY=0;int VW=0,VH=0;
   PC->GetViewportSize(VW,VH);
   bool HaveMouse=VW>0&&VH>0&&PC->GetMousePosition(MX,MY);
@@ -174,7 +198,7 @@ void ARingPilot::Tick(float Seconds){
 void ARingPilot::FanAudio(){
  const SR::Gate* Fan=nullptr;
  for(auto& G:Run.gates)if(G.kind==SR::Device::Fan){Fan=&G;break;}
- if(!Started||Run.hp<=0||Run.complete||!Fan){
+ if(!Started||Inspect||Run.hp<=0||Run.complete||!Fan){
   if(RotorSound&&RotorAudio->IsPlaying())RotorAudio->Stop();
   return;
  }
@@ -204,6 +228,53 @@ void ARingPilot::FanAudio(){
  }
  if(!RotorAudio->IsPlaying())RotorAudio->Play();
 }
+void ARingPilot::LoadTransit(){
+ auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/M_Transit07.M_Transit07"));
+ FTransitKit Hull,Window,Spin,Backdrop;
+ if(!Mat||!Hull.Read(TEXT("Cassette.ptm"))||!Window.Read(TEXT("Gallery.ptm"))||
+    !Spin.Read(TEXT("Rotor.ptm"))||!Backdrop.Read(TEXT("Orbit.ptm"))){
+  UE_LOG(LogTemp,Error,TEXT("Transit 07 missing material or Blender assets. Check Launch.bat and Content/Transit."));
+  return;
+ }
+ TransitRoot=NewObject<USceneComponent>(this);
+ TransitRoot->SetupAttachment(RootComponent);
+ TransitRoot->RegisterComponent();
+ // 100 m observation gallery, plus 20 m entrance and exit collars. The
+ // stock 30 m course chunks resume at 120 m on a shared bulkhead.
+ for(int32 X=-20;X<120;X+=20){
+  for(int32 J=0;J<12;J++){
+   bool Port=X>=0&&X<100&&J>=8&&J<=10;
+   auto* Panel=(Port?Window:Hull).Attach(this,TransitRoot,Mat,FVector(X*100.,0,0),J*30.f);
+   TransitPanels.Add(Panel);
+  }
+ }
+ TransitRotor=Spin.Attach(this,RootComponent,Mat,FVector::ZeroVector,0);
+ TransitSky=Backdrop.Attach(this,RootComponent,Mat,FVector::ZeroVector,0);
+}
+void ARingPilot::UpdateTransit(){
+ if(!TransitRoot)return;
+ bool Active=Run.distance<150;
+ if(Active)TransitRoot->SetRelativeLocation(FVector(-100.*Run.distance,0,0));
+ for(auto& Panel:TransitPanels){
+  // Cull sections once the entire module passes the camera.
+  Panel->SetVisibility(Active&&Panel->GetRelativeLocation().X/100.+41.>=Run.distance);
+ }
+ TransitSky->SetVisibility(Run.distance<SR::sectorLength);
+ if(TransitSky->IsVisible())TransitSky->SetRelativeLocation(FVector(-Run.distance*1.5,0,0));
+ const SR::Gate* Turbine=nullptr;
+ for(auto& G:Run.gates){
+  if(G.kind==SR::Device::Fan&&G.blades==3&&Run.distance+G.x<SR::sectorLength){
+   Turbine=&G;break;
+  }
+ }
+ TransitRotor->SetVisibility(Turbine!=nullptr);
+ if(Turbine){
+  auto S=Course.view(Run.distance,Turbine->x);
+  TransitRotor->SetRelativeLocationAndRotation(Pos(S.centre+SR::Point{Turbine->x,0,0}),
+      FRotator(0,0,-Turbine->a*360/SR::tau));
+  TransitRotor->SetRelativeScale3D(FVector(1,S.scale/3.,S.scale/3.));
+ }
+}
 void ARingPilot::UpdatePearl(){
  const int32 Base=FMath::FloorToInt(Run.distance/30.)-1;
  const auto Offset=Pos(Course.visual(Run.distance).centre+SR::Point{Run.distance,0,0});
@@ -211,7 +282,7 @@ void ARingPilot::UpdatePearl(){
   int32 Station=(Base+K)*30;
   int32 Slot=(Base+K+PearlParts.Num())%PearlParts.Num();
   auto* Part=PearlParts[Slot].Get();
-  bool Visible=Station<SR::sectorLength&&Run.distance<SR::sectorLength+22;
+  bool Visible=(!TransitRoot||Station>=120)&&Station<SR::sectorLength&&Run.distance<SR::sectorLength+22;
   Part->SetVisibility(Visible);
   if(!Visible)continue;
   if(Station!=Stations[Slot]){
@@ -223,12 +294,14 @@ void ARingPilot::UpdatePearl(){
   Part->SetWorldLocation(-Offset);
  }
  for(int32 K=0;K<PearlLights.Num();K++){
-  double X=FMath::FloorToDouble(Run.distance/45.)*45+K*45;
+  double X=FMath::FloorToDouble(Run.distance/45.)*45+(K-1)*45;
   auto* Light=PearlLights[K].Get();
   auto S=Course.visual(X);
   Light->SetVisibility(X<SR::sectorLength);
-  Light->SetWorldLocation(Pos(S.centre+SR::Point{X,0,0})-Offset);
-  Light->SetLightColor((int32(X/45.)%2)?FLinearColor(.65,.89,1.):FLinearColor(1.,.91,.79));
+  // Place practical lights off axis to reveal curved metal and bevels.
+  auto Practical=SR::polar(X,int32(X/45.)*2.4,S.scale*4.4);
+  Light->SetWorldLocation(Pos(S.centre+Practical)-Offset);
+  Light->SetLightColor((int32(X/45.)%2)?FLinearColor(.53f,.79f,1.f):FLinearColor(1.f,.87f,.69f));
  }
 }
 void ARingPilot::RenderCourse(){
@@ -249,13 +322,14 @@ void ARingPilot::RenderCourse(){
  };
  constexpr int Sides=32;
  constexpr double Step=SR::tau/Sides;
+ UpdateTransit();
  UpdatePearl();
  FTrackMesh Surface;
  if(PearlParts.IsEmpty()&&Run.distance<SR::sectorLength+22){
   // Direct editor launch before running the material builder.
   FTrackMesh Preview;
   int32 Base=FMath::FloorToInt(Run.distance/30.)-1;
-  for(int32 J=Base;J<Base+10&&J*30<SR::sectorLength;J++)SR::pearl(Course,J*30,Preview);
+  for(int32 J=Base;J<Base+10&&J*30<SR::sectorLength;J++)if(!TransitRoot||J>=4)SR::pearl(Course,J*30,Preview);
   auto Offset=Pos(Course.visual(Run.distance).centre+SR::Point{Run.distance,0,0});
   for(auto& Batch:Preview.Batches)for(auto& V:Batch.Value.Vertices)V-=Offset;
   Preview.Draw(World);
@@ -263,9 +337,12 @@ void ARingPilot::RenderCourse(){
  SR::architecture(Course,Run.distance,Run.clock,Surface);
  bool Space=Run.distance<SR::sectorLength||Run.distance+225>=SR::escapeStart;
  for(int K=-1;K<24&&!Space;K++)Space=Course.sample(Run.distance+K*10).section->windows;
- if(Run.distance<SR::sectorLength)SR::orbitalView(Run.distance,Run.clock,Surface);
+ if(Run.distance<SR::sectorLength){
+  if(!TransitSky)SR::orbitalView(Run.distance,Run.clock,Surface);
+ }
  else if(Space)SR::vista(Run.distance,Run.clock,Surface);
  Surface.Draw(World);
+ if(Inspect)return;
  if(Run.distance>SR::finish-200){
   for(int J=0;J<6;J++)Ring(SR::finish-Run.distance-J*3,9.7,J%2?Mint:White,22);
  }
@@ -292,6 +369,7 @@ void ARingPilot::RenderCourse(){
   using SR::Device;
   auto At=[&](double A,double R){return SR::polar(G.x,A,R);};
   if(G.kind==Device::Fan){
+   if(TransitRotor&&G.blades==3&&Run.distance+G.x<SR::sectorLength)continue;
    FTrackMesh Blades;
    SR::rotor(Course,Run.distance,G,Blades);
    Blades.Draw(World);
@@ -414,7 +492,7 @@ void ARingHUD::DrawHUD(){
  Super::DrawHUD();
  auto* PC=GetOwningPlayerController();
  auto* Pilot=Cast<ARingPilot>(PC->GetPawn());
- if(!Pilot||!Canvas)return;
+ if(!Pilot||!Canvas||Pilot->Inspect)return;
  auto& R=Pilot->Run;
  float W=Canvas->SizeX,H=Canvas->SizeY,S=FMath::Clamp(W/1400.f,.75f,2.f);
  auto Label=[this,S](FString Msg,float X,float Y,FColor Col){
@@ -442,6 +520,7 @@ void ARingHUD::DrawHUD(){
  }
  if(R.rewardTime>0)Label(UTF8_TO_TCHAR(R.feedback),W*.4f,H*.65f,Mint);
  FString ShieldText=R.shield>0?FString::Printf(TEXT("ON %.1fs"),R.shield):R.shieldCd>0?FString::Printf(TEXT("%.1fs"),R.shieldCd):FString(TEXT("READY"));
+ DrawRect(FLinearColor(.004f,.009f,.023f,.86f),0,H-75*S,W,75*S);
  Label(FString::Printf(TEXT("Q  LASER       W  MISSILES %d/3       E  SHIELD %s       R  SHOCKWAVE %d%%"),R.ammo,*ShieldText,int(R.charge)),22,H-65*S,Mint);
  Label(FString::Printf(TEXT("C  CAMERA     SPACE  START / PAUSE     T  RESET     UP / DOWN  SENS %.1f"),Pilot->Sensitivity),22,H-36*S,FColor::White);
  // Steering meter: mouse offset from the centre sets spin speed.
@@ -478,7 +557,7 @@ void ARingHUD::DrawHUD(){
   Label(FString::Printf(TEXT("%02d:%02d     %d KILLS    %d/4 RELAYS    T TO REPLAY"),int(R.clock)/60,int(R.clock)%60,R.kills,R.nodes),W*.27f,H*.51f,White);
  }else if(!Pilot->Started||R.hp<=0){
   DrawRect(FLinearColor(0,0,0,.88f),0,H*.4f,W,H*.2f);
-  Label(R.hp<=0?TEXT("ENTER    /    RETRY SECTOR       T    /    RESTART"):TEXT("HALO RUN    /    SPACE TO FLY"),W*.28f,H*.44f,Ice);
+  Label(R.hp<=0?TEXT("ENTER    /    RETRY SECTOR       T    /    RESTART"):(Pilot->TransitRoot&&R.distance<.01?TEXT("SPACE   FLY       F2   INSPECT TRANSIT"):TEXT("SPACE   RESUME")),W*.28f,H*.44f,Ice);
   Label(TEXT("Mouse left / right of centre spins the ship round the tunnel   /   Left boost   /   Right brake"),W*.18f,H*.51f,FColor::White);
  }
 }

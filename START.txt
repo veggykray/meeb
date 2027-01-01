@@ -5,7 +5,7 @@ Target is Unreal Engine 5.8 on Windows with Visual Studio 2022 (17.14+) or 2026,
 with C++, MSVC v143 and Windows SDK. Launch.bat builds the editor module and
 starts game mode. This is source code. There is no precompiled executable.
 
-Manual option
+Manual option after Launch.bat has created the material
 Open Slipring.uproject and accept the module rebuild. For another recent UE5
 version try right-click > Show more options > Switch Unreal Engine version.
 Choose your installed version. If needed generate Visual Studio project files
@@ -37,7 +37,7 @@ Alt+F4 exits standalone.
 
 HALO RUN
 21.6 km through eight districts. Allow 5:27 at maximum boost or 10:00 at
-cruise. The first gate teaches steering. Read the amber prompt as each
+cruise. A rotating turbine guards the gallery exit. Read the amber prompt as each
 device approaches. No new keybindings are needed during flight.
 
 Fan       Fly between the moving blades. Pitch rises with speed.
@@ -66,16 +66,26 @@ Source/Slipring/Level.h holds the sector colours, spawns and device sequence.
 Compile each Tests/*.cpp separately as C++20 and run from the project root.
 The editor build, audio, camera feel and GPU frame time need testing in UE.
 
-PEARL TRANSIT   /   Opening sector art pass
-Use Launch.bat for the first launch. After compiling the editor, it runs
-BuildPearl.py in Unreal to create Content/M_PearlTransit.uasset locally.
-Allow time for shader compilation. If the material is missing, the game
-uses flat preview colours. Check Saved/Logs/Slipring.log for Python errors.
-A direct editor Play before the first material build also uses that fallback.
+PEARL TRANSIT 07    /    Blender environment sample
+Run Launch.bat. The first build uses Unreal Python to create M_Transit07
+from BuildPearl.py. Let shader compilation finish. A material error stops
+the launcher. Logs are in Saved/Logs. Blender is optional for playing.
 
-Look right at the first window 50 m in. The main bore spans 60 m. The
-observation chamber at 1,200 m reaches 99 m. The last 240 m of this sector
-ease back to the original scale. The camera backs away in wider sections.
-Controls, course length and gameplay lane units are unchanged.
-This pass covers the opening 2.7 km. Vehicles, obstacles and later districts
-still use prototype visuals. Cast shadows are off for the pooled tunnel pieces.
+At the start, F2 switches to a clean view of the gallery. Space launches.
+To inspect again, restart the process. The 100 m window gallery plus its
+entrance and exit collars use the new kit. The chase camera then returns
+to the old framing. Other scenery, the ship and UI retain prototype elements.
+The first turbine is live at 83 m. The exterior geometry is depth tested.
+The F2 view uses the same position and lens as the Blender camera.
+Blender's lights, noise bump and compositing are specific to the reference
+render. Unreal uses its own lighting, vertex colours and surface properties.
+
+Authoring
+Use Blender 4.3.2 from the project root to regenerate all four exported meshes.
+In PowerShell set $env:SAVE="1" to save the editable scene too.
+blender --background --factory-startup --python-exit-code 1 --python Art/pearl.py
+Results go to Content/Transit and Saved/Transit. The scene links repeated bays
+to show a long sightline. Edit a linked panel to change all its instances.
+The included PT07 files use the binary layout in Art/pearl.py and TransitKit.h.
+Run python Tests/TransitCheck.py after export. These assets are read from disk
+by the development build. Shipping packaging is outside this sample.

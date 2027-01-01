@@ -16,11 +16,11 @@ struct FPearlMesh {
   if(Flip){Normal=-Normal;Tri.Append({N,N+1,N+2,N,N+2,N+3});}
   else Tri.Append({N,N+2,N+1,N,N+3,N+2});
   FColor Color((RGB>>16)&255,(RGB>>8)&255,RGB&255,
-    RGB==SR::neon?255:RGB==SR::lamp?155:0);
+    RGB==SR::neon?128:RGB==SR::lamp?105:0);
   for(int32 K=0;K<4;K++){Colors.Add(Color);Normals.Add(Normal);}
  }
  void Upload(UProceduralMeshComponent* Target){
-  TArray<FVector2D> UV;
+  TArray<FVector2D> UV;UV.Init(FVector2D(.32,.25),V.Num());
   TArray<FProcMeshTangent> Tangents;
   Target->CreateMeshSection(0,V,Tri,Normals,UV,Colors,Tangents,false);
  }
