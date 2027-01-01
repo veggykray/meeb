@@ -1,4 +1,7 @@
 #include "Ring.h"
+#include "PearlMesh.h"
+#include "Components/PointLightComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "Scenery.h"
@@ -57,6 +60,29 @@ ARingPilot::ARingPilot(){
 void ARingPilot::BeginPlay(){
  Super::BeginPlay();
  Run.beginLevel();
+ if(auto* SurfaceMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/M_PearlTransit.M_PearlTransit"))){
+  for(int32 K=0;K<14;K++){
+   auto* Piece=NewObject<UProceduralMeshComponent>(this);
+   Piece->SetupAttachment(RootComponent);
+   Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Piece->SetCastShadow(false);
+   Piece->SetMaterial(0,SurfaceMaterial);
+   Piece->RegisterComponent();
+   PearlParts.Add(Piece);
+   Stations.Add(-999);
+  }
+  for(int32 K=0;K<7;K++){
+   auto* Light=NewObject<UPointLightComponent>(this);
+   Light->SetupAttachment(RootComponent);
+   Light->SetMobility(EComponentMobility::Movable);
+   Light->SetCastShadows(false);
+   Light->SetAttenuationRadius(7800.f);
+   Light->SetIntensity(14500.f);
+   Light->SetSourceRadius(270.f);
+   Light->RegisterComponent();
+   PearlLights.Add(Light);
+  }
+ }
  FString Layout;
  if(!GConfig->GetString(TEXT("Slipring.Course"),TEXT("Layout"),Layout,GGameIni)
     || !Course.load(TCHAR_TO_UTF8(*Layout))){
@@ -64,21 +90,22 @@ void ARingPilot::BeginPlay(){
  }
 }
 FVector ARingPilot::CoursePosition(SR::Point P) const{
- return Pos(Course.relative(Run.distance,P.x).map(P));
+ return Pos(Course.view(Run.distance,P.x).map(P));
 }
 void ARingPilot::CalcCamera(float,FMinimalViewInfo& View){
  // Both modes track the ship around the tunnel. Follow rolls with the ship, keeping it
  // at the bottom. Fixed keeps the world upright; the ship appears near the screen edge
  // in the direction of its position around the tunnel.
  double S=sin(Run.angle),C=cos(Run.angle);
- SR::Point Ship=Run.player()*Course.sample(Run.distance).scale;
+ SR::Point Ship=Run.player()*Course.visual(Run.distance).scale;
  // Wider view: 108 at cruise, opening further with boost.
  View.FOV=float(FMath::Clamp(108.+.35*(Run.speed-36),100.,122.));
  // Keep the ship in the same part of the screen as the field of view changes.
  double Up=CamUp*tan(View.FOV*SR::tau/720.)/tan(108.*SR::tau/720.);
  // Match the local curve and changing lane radius at the camera too.
  SR::Point Rear=Run.player();
- double Tight=FMath::Min(1.,Course.sample(Run.distance).scale);
+ double Tight=FMath::Min(1.,Course.visual(Run.distance).scale);
+ Tight*=1.+.33*FMath::Max(0.,Course.visual(Run.distance).scale-1.);
  Up*=Tight;
  Rear.x=-CamBack*Tight/100.;
  View.Location=CoursePosition(Rear)+FVector(0,-Up*S,Up*C);
@@ -177,6 +204,33 @@ void ARingPilot::FanAudio(){
  }
  if(!RotorAudio->IsPlaying())RotorAudio->Play();
 }
+void ARingPilot::UpdatePearl(){
+ const int32 Base=FMath::FloorToInt(Run.distance/30.)-1;
+ const auto Offset=Pos(Course.visual(Run.distance).centre+SR::Point{Run.distance,0,0});
+ for(int32 K=0;K<PearlParts.Num();K++){
+  int32 Station=(Base+K)*30;
+  int32 Slot=(Base+K+PearlParts.Num())%PearlParts.Num();
+  auto* Part=PearlParts[Slot].Get();
+  bool Visible=Station<SR::sectorLength&&Run.distance<SR::sectorLength+22;
+  Part->SetVisibility(Visible);
+  if(!Visible)continue;
+  if(Station!=Stations[Slot]){
+   FPearlMesh SectionMesh;
+   SR::pearl(Course,Station,SectionMesh);
+   SectionMesh.Upload(Part);
+   Stations[Slot]=Station;
+  }
+  Part->SetWorldLocation(-Offset);
+ }
+ for(int32 K=0;K<PearlLights.Num();K++){
+  double X=FMath::FloorToDouble(Run.distance/45.)*45+K*45;
+  auto* Light=PearlLights[K].Get();
+  auto S=Course.visual(X);
+  Light->SetVisibility(X<SR::sectorLength);
+  Light->SetWorldLocation(Pos(S.centre+SR::Point{X,0,0})-Offset);
+  Light->SetLightColor((int32(X/45.)%2)?FLinearColor(.65,.89,1.):FLinearColor(1.,.91,.79));
+ }
+}
 void ARingPilot::RenderCourse(){
  auto* World=GetWorld();
  auto Line=[World,this](SR::Point A,SR::Point B,FColor Col,float Width=3){
@@ -195,11 +249,22 @@ void ARingPilot::RenderCourse(){
  };
  constexpr int Sides=32;
  constexpr double Step=SR::tau/Sides;
+ UpdatePearl();
  FTrackMesh Surface;
+ if(PearlParts.IsEmpty()&&Run.distance<SR::sectorLength+22){
+  // Direct editor launch before running the material builder.
+  FTrackMesh Preview;
+  int32 Base=FMath::FloorToInt(Run.distance/30.)-1;
+  for(int32 J=Base;J<Base+10&&J*30<SR::sectorLength;J++)SR::pearl(Course,J*30,Preview);
+  auto Offset=Pos(Course.visual(Run.distance).centre+SR::Point{Run.distance,0,0});
+  for(auto& Batch:Preview.Batches)for(auto& V:Batch.Value.Vertices)V-=Offset;
+  Preview.Draw(World);
+ }
  SR::architecture(Course,Run.distance,Run.clock,Surface);
- bool Space=Run.distance+225>=SR::escapeStart;
+ bool Space=Run.distance<SR::sectorLength||Run.distance+225>=SR::escapeStart;
  for(int K=-1;K<24&&!Space;K++)Space=Course.sample(Run.distance+K*10).section->windows;
- if(Space)SR::vista(Run.distance,Run.clock,Surface);
+ if(Run.distance<SR::sectorLength)SR::orbitalView(Run.distance,Run.clock,Surface);
+ else if(Space)SR::vista(Run.distance,Run.clock,Surface);
  Surface.Draw(World);
  if(Run.distance>SR::finish-200){
   for(int J=0;J<6;J++)Ring(SR::finish-Run.distance-J*3,9.7,J%2?Mint:White,22);
@@ -316,16 +381,18 @@ void ARingPilot::RenderCourse(){
   if(L>1e-6)Line(S.p,S.p-S.v*(3.2/L),FColor(255,120,30),16);
  }
  auto P=Run.player();
+ // Keep the two-metre player proxy independent of the tunnel diameter.
+ double HullScale=FMath::Max(1.,Course.visual(Run.distance).scale);
  auto Nose=P+SR::Point{1.35,0,0};
  for(double Sign:{-1.,1.}){
-  auto Wing=P+SR::Point{-.65,Sign*cos(Run.angle),Sign*sin(Run.angle)};
+  auto Wing=P+SR::Point{-.65,Sign*cos(Run.angle)/HullScale,Sign*sin(Run.angle)/HullScale};
   Line(Nose,Wing,Ice,12);Line(Wing,P,FColor::White,9);
   Line(Wing,Wing+SR::Point{-.06*Run.speed,0,0},Run.speed>40?Gold:Ice,6);
  }
  DrawDebugSolidBox(World,FBox::BuildAABB(CoursePosition(P),FVector(75,25,25)),Run.hit>0?Danger:Ice,FTransform::Identity,false,0);
  // E shield: glowing bubble of rings around the ship, blinking when about to end.
  if(Run.shield>0&&(Run.shield>.8||fmod(Run.clock,.16)<.1)){
-  double Pulse=2.3+.15*sin(Run.clock*9);
+  double Pulse=(2.3+.15*sin(Run.clock*9))/HullScale;
   for(int K=0;K<3;K++){
    double X=(K-1)*1.3;
    double R=Pulse*sqrt(std::max(0.,1.-X*X/(2.6*2.6)));

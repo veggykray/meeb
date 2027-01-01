@@ -13,4 +13,8 @@ if errorlevel 1 (
  pause
  exit /b 1
 )
+if not exist "%~dp0Content\M_PearlTransit.uasset" (
+ "%UE%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%~dp0Slipring.uproject" -run=pythonscript -script="%~dp0BuildPearl.py" -unattended -nop4 -nosplash -stdout
+ if not exist "%~dp0Content\M_PearlTransit.uasset" echo Pearl material unavailable. Using preview colours.
+)
 start "" "%UE%\Engine\Binaries\Win64\UnrealEditor.exe" "%~dp0Slipring.uproject" -game -windowed -ResX=1440 -ResY=810 -log

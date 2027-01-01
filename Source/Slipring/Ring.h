@@ -29,6 +29,12 @@ public:
  virtual void CalcCamera(float Seconds,FMinimalViewInfo& View) override;
  void RenderCourse();
  void FanAudio();
+ void UpdatePearl();
+ UPROPERTY(Transient)
+ TArray<TObjectPtr<class UProceduralMeshComponent>> PearlParts;
+ UPROPERTY(Transient)
+ TArray<TObjectPtr<class UPointLightComponent>> PearlLights;
+ TArray<int32> Stations;
  UPROPERTY(Transient)
  TObjectPtr<class USoundWaveProcedural> RotorSound;
  UPROPERTY(Transient)
