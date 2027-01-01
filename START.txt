@@ -1,0 +1,44 @@
+SLIPRING   /   01    Flight and aim trial
+
+Extract the entire folder to a short writable path such as C:\Games\Slipring.
+Target is Unreal Engine 5.8 on Windows with Visual Studio 2022 (17.14+) or 2026, Game development
+with C++, MSVC v143 and Windows SDK. Launch.bat builds the editor module and
+starts game mode. This is source code. There is no precompiled executable.
+
+Manual option
+Open Slipring.uproject and accept the module rebuild. For another recent UE5
+version try right-click > Show more options > Switch Unreal Engine version.
+Choose your installed version. If needed generate Visual Studio project files
+and build SlipringEditor in Development Editor / Win64. Other versions untested.
+The Entry map is intentionally empty until Play. Use Play, not Simulate.
+Click the game viewport to capture the mouse, then press Space.
+
+First run
+
+Controls
+Move the mouse left or right of the centre of the window to spin the ship round
+the tunnel. Just off centre it spins slowly and precisely; the further out the
+mouse is, the faster it spins. At the far left or right edge it spins a full lap
+in about 1.2 seconds, and it can keep spinning round and round. The ship always
+flies close to the tunnel wall. Up/down arrows change steering sensitivity.
+Hold left mouse to boost, right mouse to brake.
+
+Q  LASER      Hold for a laser machine gun: 11 bolts a second straight down your
+              lane, 1 damage each. Unlimited.
+W  MISSILES   Launch a homing missile at the nearest drone ahead. 3 missiles,
+              each recharging after 2.5 seconds.
+E  SHIELD     Glowing bubble round the ship for 3 seconds that blocks all damage.
+              9 second cooldown.
+R  SHOCKWAVE  At 100%, a huge blast that destroys every drone and gate within
+              120 ahead. Charges 10 per kill, 10 for a close pass inside a gate
+              edge, and slowly over time.
+
+Space pauses flight. T restarts with the same camera. C switches cameras. The default close chase camera rolls with the ship.
+Alt+F4 exits standalone.
+
+Scope
+Straight endless tunnel with repeating targets and rotating gates. Drones cause
+contact damage only. Gates test angle at crossing and do not block shots.
+Uses Unreal development debug geometry. Use Development, not Shipping.
+Tests/Check.cpp exercises the standalone C++20 simulation. The Unreal integration
+and launch script require a local build and playtest.
