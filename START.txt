@@ -1,4 +1,4 @@
-SLIPRING   /   01    Flight and aim trial
+MEEB   /   01    HALO RUN
 
 Extract the entire folder to a short writable path such as C:\Games\Slipring.
 Target is Unreal Engine 5.8 on Windows with Visual Studio 2022 (17.14+) or 2026, Game development
@@ -12,8 +12,6 @@ Choose your installed version. If needed generate Visual Studio project files
 and build SlipringEditor in Development Editor / Win64. Other versions untested.
 The Entry map is intentionally empty until Play. Use Play, not Simulate.
 Click the game viewport to capture the mouse, then press Space.
-
-First run
 
 Controls
 Move the mouse left or right of the centre of the window to spin the ship round
@@ -36,29 +34,34 @@ R  SHOCKWAVE  At 100%, a huge blast that destroys every drone and gate within
 Space pauses flight. T restarts with the same camera. C switches cameras. The default close chase camera rolls with the ship.
 Alt+F4 exits standalone.
 
-Scope
-Looping modular tunnel with repeating targets and rotating gates. Drones cause
-contact damage only. Gates test angle at crossing and do not block shots.
-Uses Unreal development debug geometry. Use Development, not Shipping.
-Tests/Check.cpp exercises the standalone C++20 simulation. The Unreal integration
-and launch script require a local build and playtest.
 
-COURSE BUILDER 01
-Close the game and editor. Edit Layout in Config/DefaultGame.ini, save and
-relaunch. Use comma-separated Name:metres entries with no spaces. Repeat any
-part, up to 128 sections. Each length must be 60 to 2000 in steps of 10.
-Example for a short practice loop
-Layout=Straight:60,Windows:90,Rise:120,Chamber:150
-Invalid layouts load the straight tube and log a warning.
+HALO RUN
+21.6 km through eight districts. Allow 5:27 at maximum boost or 10:00 at
+cruise. The first gate teaches steering. Read the amber prompt as each
+device approaches. No new keybindings are needed during flight.
 
-Straight is a 20 m diameter tube. Left, Right, Rise and Dive sweep away from
-the axis then return. Throat narrows to 15.6 m diameter. Chamber opens to 33 m.
-Windows cuts panels away to reveal placeholder stars. These are viewing ports,
-not exits. Mint hoops mark joins. Gold marks the zero angle. The HUD shows
-distance to the next module. The layout loops independently of combat.
+Fan       Fly between the moving blades. Pitch rises with speed.
+Cable     Avoid both ends of the sweeping electric beam.
+Glass     Hold boost through it above 52 m/s.
+Scanner   Brake below 24 m/s, or time E to keep boosting.
+Shutter   Hold Q until four shots hit. Drones can block the shots.
+Trail     Follow the six blue diamonds to charge R.
+Cell      Collect green for one hull point or charge at full hull.
+Choice    Fly to green for hull or gold for a full missile rack.
+Duct      Six maintenance tunnels narrow to a 7.2 m bore.
 
-First test: compare C camera modes while boosting through the first bend.
-Watch the gold seam and keep shooting down your lane through the width changes.
-The course maps lane coordinates to curved scenery, including projectiles.
-Movement, hit distances and weapon ranges remain in the original lane units.
-This is a development-only greybox, without branching or a graphical editor.
+Enter after death retries the sector. Every sector restores hull and missiles.
+T starts over. Retries restore your checkpoint time and kill count.
+The relay fight starts at 20,460 m. Destroy all four rotating nodes to
+disable the reactor. Each needs nine hits. A missile deals six, R deals three.
+Any survivors cause a single damage event at 21,060 m. Escape the last
+540 m for the completion screen. A partial relay clear still allows a finish.
+
+Development
+The source uses Unreal development debug geometry. Use Development Editor.
+Config/DefaultGame.ini contains 78 ordered pieces, authored for 21,600 m.
+Keep that total when rearranging scenery. The flight and encounters use
+logical lane coordinates. World geometry and the camera follow the bore.
+Source/Slipring/Level.h holds the sector colours, spawns and device sequence.
+Compile each Tests/*.cpp separately as C++20 and run from the project root.
+The editor build, audio, camera feel and GPU frame time need testing in UE.

@@ -28,7 +28,7 @@ int main(){
   Point p=polar(22,x,flightRadius);
   auto s=course.relative(x,22);
   assert(std::abs((s.map(p)-s.centre).side()-s.scale*flightRadius)<1e-8);
-  assert(s.scale>=.78&&s.scale<=1.65);
+  assert(s.scale>=.3599&&s.scale<=1.65);
  }
  for(auto bad:{"","Straight:0","Dive:60,","Left:-80","Rise:100x","Bad:120","Throat:65"}){
   assert(!course.load(bad)&&course.length==distance);

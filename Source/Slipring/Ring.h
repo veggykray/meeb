@@ -28,6 +28,12 @@ public:
  virtual void Tick(float Seconds) override;
  virtual void CalcCamera(float Seconds,FMinimalViewInfo& View) override;
  void RenderCourse();
+ void FanAudio();
+ UPROPERTY(Transient)
+ TObjectPtr<class USoundWaveProcedural> RotorSound;
+ UPROPERTY(Transient)
+ TObjectPtr<class UAudioComponent> RotorAudio;
+ double RotorPhase=0;
 };
 UCLASS()
 class ARingHUD : public AHUD {

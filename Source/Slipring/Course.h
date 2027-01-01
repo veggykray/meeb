@@ -28,7 +28,7 @@ struct Course {
   constexpr Section types[]={
    {"Straight",0},{"Right",0,1},{"Left",0,-1},{"Dive",0,0,-1},
    {"Rise",0,0,1},{"Throat",0,0,0,-.22},{"Chamber",0,0,0,.65},
-   {"Windows",0,0,0,0,true}
+   {"Windows",0,0,0,0,true},{"Duct",0,0,0,-.64}
   };
   std::vector<Section> next;
   int total=0;
@@ -67,6 +67,11 @@ struct Course {
    // Zero slope and standard bore at every join, including the lap boundary.
    double envelope=.5-.5*std::cos(tau*x/part.length);
    double offset=std::min(12.,part.length*.0625)*envelope;
+   // Service shafts hold their narrow bore between eased entry and exit ramps.
+   if(part.name=="Duct"){
+    double ramp=std::min(1.,std::min(x,part.length-x)/std::min(65.,part.length*.5));
+    envelope=.5-.5*std::cos(tau*.5*ramp);
+   }
    return {{0,part.lateral*offset,part.vertical*offset},
            1+part.expansion*envelope,&part,part.length-x};
   }
