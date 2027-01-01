@@ -13,6 +13,7 @@ void architecture(const Course& course,double distance,double time,Mesh& mesh){
  int start=int(std::floor(distance/5))*5-15;
  Point origin=course.sample(distance).centre;
  for(int x=start;x<start+230&&x<finish;x+=5){
+  if(x<sectorLength)continue;
   int stage=sector(x);
   auto& theme=districts[stage];
   auto left=course.sample(x),right=course.sample(x+5);
@@ -179,7 +180,7 @@ namespace SR {
 // The outer tips cover precisely the angular interval tested by Gate::bladeAt.
 template<class Mesh>
 void rotor(const Course& course,double distance,const Gate& g,Mesh& mesh){
- auto s=course.relative(distance,g.x);
+ auto s=course.view(distance,g.x);
  auto p=[&](double angle,double radius,double x=0.){
   return s.map(polar(g.x+x,angle,radius));
  };
@@ -201,6 +202,60 @@ void rotor(const Course& course,double distance,const Gate& g,Mesh& mesh){
    };
    strip(-1,-.85,0xff4324);strip(-.85,.58,k==7?0xffb337:0x343e5b);
    strip(.58,.91,k==7?0x191525:0x828fa7);strip(.91,1,0xff7452);
+  }
+ }
+}
+}
+
+namespace SR {
+template<class Mesh>
+void orbitalView(double distance,double time,Mesh& mesh){
+ // Keep the planet far beyond the frames with slower motion than local traffic.
+ for(unsigned j=1;j<=980;j++){
+  unsigned h=scramble(j);
+  Point at=polar(double(h%2400)-300.,(h>>13)*.00017,900);
+  Point v{0,0,j%7==0?3.:1.5},u{2,2,0};
+  mesh.quad(at-v,at-u,at+v,at+u,j%4?0xcbe7ff:0x7385ad);
+ }
+ Point centre{760.-distance*.026,613,134};
+ auto globe=[&](double a,double b){
+  return centre+Point{cos(a)*cos(b),sin(a)*cos(b),sin(b)}*156;
+ };
+ for(int k=0;k<56;k++){
+  double a=tau*k/56,b=a+tau/56;
+  for(int j=-14;j<14;j++){
+   double y=tau*j/56,z=y+tau/56;
+   double light=std::clamp(.92*sin(y)-.2*cos(a)-.5*sin(a)*cos(y),0.,1.);
+   double clouds=sin(a*6+3*cos(y*9))+sin(y*21+sin(a*11));
+   unsigned base=clouds>1.08?0xe1f9ff:0x328eea;
+   unsigned level=unsigned(light*12);
+   mesh.quad(globe(a,y),globe(a,z),globe(b,z),globe(b,y),
+    level==0?0x09152c:shade(base,.075+level/13.));
+  }
+ }
+ // Keel, cargo modules, bridge, navigation lamps and engine trails.
+ auto box=[&](Point c,Point h,unsigned col){
+  Point x{h.x,0,0},y{0,h.y,0},z{0,0,h.z};
+  for(double t:{-1.,1.}){
+   Point a=c+x*t,b=c+y*t,e=c+z*t;
+   mesh.quad(a-y-z,a+y-z,a+y+z,a-y+z,shade(col,.56));
+   mesh.quad(b-x-z,b+x-z,b+x+z,b-x+z,col);
+   mesh.quad(e-x-y,e+x-y,e+x+y,e-x+y,shade(col,t>0?1.18:.42));
+  }
+ };
+ for(int i=0;i<2;i++){
+  double sign=i==0?1.:-1.;
+  Point ship{340.-std::fmod(distance*.57+time*5+i*255,510.),sign*(92.+i*44),-38.+i*74};
+  box(ship,{33,5,3},0x7489a0);
+  box(ship+Point{21,0,4},{6,4,2},0xe3ebed);
+  box(ship+Point{22,0,4},{4,4.2,.5},0x63faff);
+  for(int j=0;j<6;j++){
+   box(ship+Point{-20.+6*j,0,0},{2.65,6,5},j%3==0?0xd4712e:0x334768);
+   box(ship+Point{-20.+6*j,0,2},{1.75,6.15,.24},0xffde8d);
+  }
+  for(double y:{-3.,3.}){
+   box(ship+Point{-31,y,0},{5,2,2},0x354461);
+   box(ship+Point{-39,y,0},{4,1,1},0x4eefff);
   }
  }
 }

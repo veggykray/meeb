@@ -77,6 +77,18 @@ struct Course {
   }
   return {{},1,&parts.front(),parts.front().length};
  }
+ // The first sector tapers back into the standard tube at Sapphire Orbit.
+ Slice visual(double x)const{
+  auto s=sample(std::max(0.,x));
+  double t=std::clamp((sectorLength-x)/240.,0.,1.);
+  s.scale*=1+2*t*t*(3-2*t);
+  return s;
+ }
+ Slice view(double distance,double ahead)const{
+  auto s=visual(distance+ahead);
+  s.centre=s.centre-visual(distance).centre;
+  return s;
+ }
  // Keep combat in lane coordinates. Only the presentation moves with the rail.
  Slice relative(double distance,double ahead)const{
   Slice s=sample(distance+ahead);
