@@ -3,7 +3,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/HUD.h"
-#include "Flight.h"
+#include "Course.h"
 #include "Ring.generated.h"
 
 UCLASS()
@@ -18,6 +18,9 @@ class ARingPilot : public APawn {
 public:
  ARingPilot();
  SR::Run Run;
+ SR::Course Course;
+ virtual void BeginPlay() override;
+ FVector CoursePosition(SR::Point P) const;
  bool Follow=true, Started=false;
  double RollAngle=0, Sensitivity=1;
  bool CursorReady=false, MouseValid=false;

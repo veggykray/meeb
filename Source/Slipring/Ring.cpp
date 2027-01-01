@@ -1,4 +1,5 @@
 #include "Ring.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Camera/CameraTypes.h"
 #include "Components/SceneComponent.h"
 #include "DrawDebugHelpers.h"
@@ -26,18 +27,34 @@ ARingPilot::ARingPilot(){
  PrimaryActorTick.bCanEverTick=true;
  SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Origin")));
 }
+void ARingPilot::BeginPlay(){
+ Super::BeginPlay();
+ FString Layout;
+ if(!GConfig->GetString(TEXT("Slipring.Course"),TEXT("Layout"),Layout,GGameIni)
+    || !Course.load(TCHAR_TO_UTF8(*Layout))){
+  UE_LOG(LogTemp,Warning,TEXT("Invalid Slipring.Course layout. Using straight practice tube."));
+ }
+}
+FVector ARingPilot::CoursePosition(SR::Point P) const{
+ return Pos(Course.relative(Run.distance,P.x).map(P));
+}
 void ARingPilot::CalcCamera(float,FMinimalViewInfo& View){
  // Both modes track the ship around the tunnel. Follow rolls with the ship, keeping it
  // at the bottom. Fixed keeps the world upright; the ship appears near the screen edge
  // in the direction of its position around the tunnel.
  double S=sin(Run.angle),C=cos(Run.angle);
- SR::Point Ship=Run.player();
+ SR::Point Ship=Run.player()*Course.sample(Run.distance).scale;
  // Wider view: 108 at cruise, opening further with boost.
  View.FOV=float(FMath::Clamp(108.+.35*(Run.speed-36),100.,122.));
  // Keep the ship in the same part of the screen as the field of view changes.
  double Up=CamUp*tan(View.FOV*SR::tau/720.)/tan(108.*SR::tau/720.);
- View.Location=FVector(-CamBack,Ship.y*100-Up*S,Ship.z*100+Up*C);
- View.Rotation=FRotator(0,0,-RollAngle*360/SR::tau);
+ // Match the local curve and changing lane radius at the camera too.
+ SR::Point Rear=Run.player();
+ Rear.x=-CamBack/100.;
+ View.Location=CoursePosition(Rear)+FVector(0,-Up*S,Up*C);
+ FVector Focus=Pos(Ship)+FVector(0,-Up*S,Up*C);
+ FRotator Heading=(Focus-View.Location).Rotation();
+ View.Rotation=FRotator(Heading.Pitch,Heading.Yaw,-RollAngle*360/SR::tau);
  View.bConstrainAspectRatio=false;
 }
 void ARingPilot::Tick(float Seconds){
@@ -97,11 +114,11 @@ void ARingPilot::Tick(float Seconds){
 }
 void ARingPilot::RenderCourse(){
  auto* World=GetWorld();
- auto Line=[World](SR::Point A,SR::Point B,FColor Col,float Width=3){
-  DrawDebugLine(World,Pos(A),Pos(B),Col,false,0,0,Width);
+ auto Line=[World,this](SR::Point A,SR::Point B,FColor Col,float Width=3){
+  DrawDebugLine(World,CoursePosition(A),CoursePosition(B),Col,false,0,0,Width);
  };
- auto Quad=[World](SR::Point A,SR::Point B,SR::Point C,SR::Point D,FColor Col){
-  TArray<FVector> V{Pos(A),Pos(B),Pos(C),Pos(D)};
+ auto Quad=[World,this](SR::Point A,SR::Point B,SR::Point C,SR::Point D,FColor Col){
+  TArray<FVector> V{CoursePosition(A),CoursePosition(B),CoursePosition(C),CoursePosition(D)};
   TArray<int32> I{0,1,2,0,2,3,2,1,0,3,2,0};
   DrawDebugMesh(World,V,I,Col,false,0,0);
  };
@@ -111,18 +128,47 @@ void ARingPilot::RenderCourse(){
    Line(SR::polar(X,A,R),SR::polar(X,B,R),Col,Width);
   }
  };
+ // Stream only the visible span. Batch panels by colour, not one mesh per tile.
  constexpr int Sides=32;
  constexpr double Step=SR::tau/Sides;
- for(int J=0;J<Sides;J++){
-  double A=J*Step,B=A+Step;
-  uint8 Grey=J%2?32:42;
-  Quad(SR::polar(-34,A,10),SR::polar(1000,A,10),SR::polar(1000,B,10),SR::polar(-34,B,10),FColor(Grey,Grey+6,Grey+14));
-  Line(SR::polar(-33,A,9.89),SR::polar(1000,A,9.89),J==0?Gold:FColor(64,87,108),J==0?6:2);
-  for(int K=-3;K<18;K++){
-   double X=10*K-fmod(Run.distance,10.);
-   bool Major=(K+int(Run.distance/10))%5==0;
-   Line(SR::polar(X,A,9.88),SR::polar(X,B,9.88),Major?Ice:FColor(102,123,148),Major?6:3);
+ TArray<FVector> Panels[2];
+ TArray<int32> Faces[2];
+ double Start=-10.-fmod(Run.distance,5.);
+ for(int K=0;K<46;K++){
+  double X=Start+K*5.;
+  auto NearSlice=Course.relative(Run.distance,X);
+  auto FarSlice=Course.relative(Run.distance,X+5.);
+  auto Mid=Course.sample(Run.distance+X+2.5);
+  int Station=FMath::RoundToInt(Run.distance+X);
+  bool Port=Mid.section->windows && Station%30!=0;
+  for(int J=0;J<Sides;J++){
+   double A=J*Step,B=A+Step;
+   auto V0=Pos(NearSlice.map(SR::polar(X,A,10)));
+   auto V1=Pos(FarSlice.map(SR::polar(X+5,A,10)));
+   auto V2=Pos(FarSlice.map(SR::polar(X+5,B,10)));
+   auto V3=Pos(NearSlice.map(SR::polar(X,B,10)));
+   if(!Port||J%8<2){
+    auto& V=Panels[J%2];
+    auto& I=Faces[J%2];
+    int32 N=V.Num();
+    V.Add(V0);V.Add(V1);V.Add(V2);V.Add(V3);
+    I.Append({N,N+1,N+2,N,N+2,N+3,N+2,N+1,N,N+3,N+2,N});
+   }else if(J%8==4){
+    // Sparse fixed points beyond the cutouts for parallax.
+    double Z=45.+20.*sin(Station*1.7+J);
+    FVector Star=Pos(NearSlice.map(SR::polar(X,A+.27*sin(Station+J),Z)));
+    DrawDebugPoint(World,Star,3,White,false,0);
+   }
+   if(J%4==0)DrawDebugLine(World,V0,V1,J==0?Gold:FColor(80,110,145),false,0,0,J==0?6:2);
   }
+  if(Station%10==0){
+   bool Join=NearSlice.remaining==NearSlice.section->length;
+   Ring(X,9.88,Join?Mint:Station%50==0?Ice:FColor(102,123,148),Join?9:4,Sides);
+  }
+ }
+ for(int J=0;J<2;J++){
+  uint8 Grey=J?32:42;
+  DrawDebugMesh(World,Panels[J],Faces[J],FColor(Grey,Grey+6,Grey+14),false,0);
  }
  // R shockwave: several expanding rings racing down the tunnel, plus a flash.
  if(Run.shock>0){
@@ -152,19 +198,18 @@ void ARingPilot::RenderCourse(){
   for(double A:{G.a-1.05,G.a+1.05})Line({G.x,0,0},SR::polar(G.x,A,10),Mint,15);
  }
  for(auto D:Run.drones){
-  DrawDebugSphere(World,Pos(D.p),83,10,Danger,false,0,0,5);
-  DrawDebugSolidBox(World,FBox::BuildAABB(Pos(D.p),FVector(40)),Gold,FTransform::Identity,false,0);
+  DrawDebugSphere(World,CoursePosition(D.p),83,10,Danger,false,0,0,5);
+  DrawDebugSolidBox(World,FBox::BuildAABB(CoursePosition(D.p),FVector(40)),Gold,FTransform::Identity,false,0);
  }
  for(auto B:Run.beams)Line(B.a,B.b,B.type==0?Ice:B.type==1?Gold:B.type==3?White:Mint,B.type==3?14:8);
  // Laser bolts: bright magenta bolt with a white core.
  for(auto B:Run.bolts){
-  SR::Point Tail=B.p-B.dir*2.2;
   Line(B.p-B.dir*4.5,B.p,Laser,26);
   Line(B.p-B.dir*4.5,B.p,White,10);
  }
  // Missiles: gold body with a short trail.
  for(auto S:Run.shots){
-  DrawDebugSphere(World,Pos(S.p),70,8,Gold,false,0,0,8);
+  DrawDebugSphere(World,CoursePosition(S.p),70,8,Gold,false,0,0,8);
   double L=S.v.length();
   if(L>1e-6)Line(S.p,S.p-S.v*(3.2/L),FColor(255,120,30),16);
  }
@@ -175,7 +220,7 @@ void ARingPilot::RenderCourse(){
   Line(Nose,Wing,Ice,12);Line(Wing,P,FColor::White,9);
   Line(Wing,Wing+SR::Point{-.06*Run.speed,0,0},Run.speed>40?Gold:Ice,6);
  }
- DrawDebugSolidBox(World,FBox::BuildAABB(Pos(P),FVector(75,25,25)),Run.hit>0?Danger:Ice,FTransform::Identity,false,0);
+ DrawDebugSolidBox(World,FBox::BuildAABB(CoursePosition(P),FVector(75,25,25)),Run.hit>0?Danger:Ice,FTransform::Identity,false,0);
  // E shield: glowing bubble of rings around the ship, blinking when about to end.
  if(Run.shield>0&&(Run.shield>.8||fmod(Run.clock,.16)<.1)){
   double Pulse=2.3+.15*sin(Run.clock*9);
@@ -208,6 +253,11 @@ void ARingHUD::DrawHUD(){
  };
  Label(FString::Printf(TEXT("SLIPRING   /   %s     %04d m     %02d m/s     HULL %d/5     KILLS %d"),
  Pilot->Follow?TEXT("FOLLOW"):TEXT("FIXED"),int(R.distance),int(R.speed),R.hp,R.kills),22,18,R.hit>0?Danger:Ice);
+ auto Here=Pilot->Course.sample(R.distance);
+ auto Next=Pilot->Course.sample(R.distance+Here.remaining+.01);
+ Label(FString::Printf(TEXT("%s   /   %d m TO %s"),
+  UTF8_TO_TCHAR(Here.section->name.data()),FMath::CeilToInt(Here.remaining),
+  UTF8_TO_TCHAR(Next.section->name.data())),22,18+26*S,Mint);
  FString ShieldText=R.shield>0?FString::Printf(TEXT("ON %.1fs"),R.shield):R.shieldCd>0?FString::Printf(TEXT("%.1fs"),R.shieldCd):FString(TEXT("READY"));
  Label(FString::Printf(TEXT("Q  LASER       W  MISSILES %d/3       E  SHIELD %s       R  SHOCKWAVE %d%%"),R.ammo,*ShieldText,int(R.charge)),22,H-65*S,Mint);
  Label(FString::Printf(TEXT("C  CAMERA     SPACE  START / PAUSE     T  RESET     UP / DOWN  SENS %.1f"),Pilot->Sensitivity),22,H-36*S,FColor::White);
@@ -222,7 +272,7 @@ void ARingHUD::DrawHUD(){
  // Shockwave flash over the whole screen at the start of the blast.
  if(R.flash>0)DrawRect(FLinearColor(1,1,1,float(FMath::Clamp(R.flash/.35,0.,1.))*.55f),0,0,W,H);
  if(R.shield>0){
-  auto C=Project(Pos(R.player()));
+  auto C=Project(Pilot->CoursePosition(R.player()));
   for(int J=0;J<40;J++){
    double A=J*SR::tau/40,B=(J+1)*SR::tau/40;
    float RR=70*S;
@@ -237,8 +287,8 @@ void ARingHUD::DrawHUD(){
   }
  };
  auto Aim=R.player();Aim.x=22;
- Mark(Project(Pos(Aim)),16*S,Ice);
- if(auto* D=R.find(M);D&&R.ammo)Mark(Project(Pos(D->p)),21*S,Gold);
+ Mark(Project(Pilot->CoursePosition(Aim)),16*S,Ice);
+ if(auto* D=R.find(M);D&&R.ammo)Mark(Project(Pilot->CoursePosition(D->p)),21*S,Gold);
  if(!Pilot->Started||R.hp<=0){
   DrawRect(FLinearColor(0,0,0,.88f),0,H*.4f,W,H*.2f);
   Label(R.hp<=0?TEXT("HULL LOST    /    T TO RETRY"):TEXT("SLIPRING    /    SPACE TO FLY"),W*.28f,H*.44f,Ice);

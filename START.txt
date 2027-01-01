@@ -37,8 +37,28 @@ Space pauses flight. T restarts with the same camera. C switches cameras. The de
 Alt+F4 exits standalone.
 
 Scope
-Straight endless tunnel with repeating targets and rotating gates. Drones cause
+Looping modular tunnel with repeating targets and rotating gates. Drones cause
 contact damage only. Gates test angle at crossing and do not block shots.
 Uses Unreal development debug geometry. Use Development, not Shipping.
 Tests/Check.cpp exercises the standalone C++20 simulation. The Unreal integration
 and launch script require a local build and playtest.
+
+COURSE BUILDER 01
+Close the game and editor. Edit Layout in Config/DefaultGame.ini, save and
+relaunch. Use comma-separated Name:metres entries with no spaces. Repeat any
+part, up to 128 sections. Each length must be 60 to 2000 in steps of 10.
+Example for a short practice loop
+Layout=Straight:60,Windows:90,Rise:120,Chamber:150
+Invalid layouts load the straight tube and log a warning.
+
+Straight is a 20 m diameter tube. Left, Right, Rise and Dive sweep away from
+the axis then return. Throat narrows to 15.6 m diameter. Chamber opens to 33 m.
+Windows cuts panels away to reveal placeholder stars. These are viewing ports,
+not exits. Mint hoops mark joins. Gold marks the zero angle. The HUD shows
+distance to the next module. The layout loops independently of combat.
+
+First test: compare C camera modes while boosting through the first bend.
+Watch the gold seam and keep shooting down your lane through the width changes.
+The course maps lane coordinates to curved scenery, including projectiles.
+Movement, hit distances and weapon ranges remain in the original lane units.
+This is a development-only greybox, without branching or a graphical editor.
